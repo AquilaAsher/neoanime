@@ -1,4 +1,3 @@
-import { createClient } from "@/lib/supabase/server"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { AnimeGrid } from "./anime-grid"
 import { Sparkles } from "lucide-react"
@@ -8,80 +7,48 @@ interface RecommendedAnimeProps {
 }
 
 export async function RecommendedAnime({ userId }: RecommendedAnimeProps) {
-  const supabase = createClient()
-
-  // Get user's favorite genres from their favorites and watch history
-  const { data: userPreferences } = await supabase
-    .from("favorites")
-    .select(`
-      anime:anime_id (
-        genre
-      )
-    `)
-    .eq("user_id", userId)
-
-  // Extract genres from user preferences
-  const preferredGenres = new Set<string>()
-  userPreferences?.forEach((fav) => {
-    fav.anime?.genre?.forEach((genre: string) => {
-      preferredGenres.add(genre)
+  try {
+    // Get popular/trending anime from AniList as recommendations
+    const response = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/api/anime/trending`, {
+      next: { revalidate: 3600 },
     })
-  })
 
-  // Get anime that match user's preferred genres but aren't in their favorites
-  let query = supabase.from("anime").select("*").limit(8)
+    if (!response.ok) {
+      throw new Error("Failed to fetch recommendations")
+    }
 
-  if (preferredGenres.size > 0) {
-    const genreArray = Array.from(preferredGenres)
-    query = query.overlaps("genre", genreArray)
-  }
-
-  // Exclude anime user has already favorited
-  const { data: userFavoriteIds } = await supabase.from("favorites").select("anime_id").eq("user_id", userId)
-
-  const favoriteIds = userFavoriteIds?.map((fav) => fav.anime_id) || []
-
-  if (favoriteIds.length > 0) {
-    query = query.not("id", "in", `(${favoriteIds.join(",")})`)
-  }
-
-  const { data: recommendedAnime } = await query.order("rating", { ascending: false })
-
-  // If no recommendations based on preferences, get popular anime
-  if (!recommendedAnime || recommendedAnime.length === 0) {
-    const { data: popularAnime } = await supabase
-      .from("anime")
-      .select("*")
-      .not("id", "in", favoriteIds.length > 0 ? `(${favoriteIds.join(",")})` : "()")
-      .order("rating", { ascending: false })
-      .limit(8)
+    const data = await response.json()
+    const recommendedAnime = data.anime?.slice(0, 8) || []
 
     return (
       <Card className="bg-slate-800 border-slate-700">
         <CardHeader>
           <CardTitle className="text-white flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-yellow-400" />
-            Popular Anime
+            Trending Anime
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <AnimeGrid anime={popularAnime || []} />
+          <AnimeGrid anime={recommendedAnime} />
+        </CardContent>
+      </Card>
+    )
+  } catch (error) {
+    console.error("Error fetching recommendations:", error)
+
+    // Return empty state on error
+    return (
+      <Card className="bg-slate-800 border-slate-700">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-yellow-400" />
+            Recommended for You
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-slate-400">Unable to load recommendations at this time.</p>
         </CardContent>
       </Card>
     )
   }
-
-  return (
-    <Card className="bg-slate-800 border-slate-700">
-      <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-yellow-400" />
-          Recommended for You
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <AnimeGrid anime={recommendedAnime} />
-      </CardContent>
-    </Card>
-  )
 }

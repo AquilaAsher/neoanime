@@ -9,7 +9,6 @@ async function getTrendingAnime() {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/api/anime/trending?limit=8`,
       {
-        cache: "revalidate",
         next: { revalidate: 3600 }, // Cache for 1 hour
       },
     )
