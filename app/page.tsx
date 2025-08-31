@@ -3,22 +3,13 @@ import { SearchBar } from "@/components/search-bar"
 import { Navigation } from "@/components/navigation"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { anilistClient } from "@/lib/anilist/client"
+import { convertAniListToLocalAnime } from "@/lib/anilist/utils"
 
 async function getTrendingAnime() {
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/api/anime/trending?limit=8`,
-      {
-        next: { revalidate: 3600 }, // Cache for 1 hour
-      },
-    )
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch trending anime")
-    }
-
-    const data = await response.json()
-    return data.anime || []
+    const result = await anilistClient.getTrendingAnime(1, 8)
+    return result.Page.media.map(convertAniListToLocalAnime)
   } catch (error) {
     console.error("Error fetching trending anime:", error)
     return []
